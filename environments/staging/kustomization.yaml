@@ -14,7 +14,7 @@ images:
     newTag: sha-1ed0310ff8b9d21b8109b520ac7ba4f0b130c9e6
   - name: rightproperty-api
     newName: ghcr.io/adminweighty/rightproperty365backend
-    newTag: sha-e8f9a471e91a4a4278b9b5aedaca3669778176ce
+    newTag: sha-23e6af1a1b624977144ccb1bf6ae8f3d082a1a9f
 patches:
   - target:
       group: apps
@@ -47,6 +47,10 @@ patches:
           # Pricing packages (API 0.63.0): an organisation with no package in force cannot make
           # a listing live. Listings already live stay live.
           - name: LISTING_PACKAGE_REQUIRED
+            value: "true"
+          # Automatic approval (API 0.65.0): a listing sent for review is published at once, with
+          # no reviewer. Test site only for now.
+          - name: LISTING_AUTO_APPROVE
             value: "true"
           - name: WEB_BASE_URL
             value: https://staging.rightproperty365.com
