@@ -14,7 +14,7 @@ images:
     newTag: sha-ce6a7b465404f9b48c98f78f86b01847cfa9a0b8
   - name: rightproperty-api
     newName: ghcr.io/adminweighty/rightproperty365backend
-    newTag: sha-2dbd20839adcb3e0fc8213d46f9d9c19b0af6f35
+    newTag: sha-f5a329a5a690242b4a96c11c3073d01853cbb367
 patches:
   - target:
       group: apps
