@@ -52,6 +52,16 @@ patches:
           # no reviewer. Test site only for now.
           - name: LISTING_AUTO_APPROVE
             value: "true"
+          # Push notifications through Firebase Cloud Messaging. The service-account key lives
+          # only in the cluster secret fcm-credentials, created by hand.
+          - name: FCM_PROJECT_ID
+            value: rightproperty365
+          - name: FCM_SERVICE_ACCOUNT_JSON
+            valueFrom:
+              secretKeyRef:
+                name: fcm-credentials
+                key: service-account.json
+                optional: true
           - name: WEB_BASE_URL
             value: https://staging.rightproperty365.com
           - name: CORS_ALLOWED_ORIGINS
