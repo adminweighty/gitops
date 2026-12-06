@@ -11,7 +11,7 @@ resources:
 images:
   - name: rightproperty-frontend
     newName: ghcr.io/adminweighty/rightproperty365-frontend
-    newTag: sha-5a82de7bf7a8de391af9d1d1b0402cf2d859e002
+    newTag: sha-b4a606d2521fc6265c85192b368cd641e94ba057
   - name: rightproperty-api
     newName: ghcr.io/adminweighty/rightproperty365backend
     newTag: sha-be2d4ece62f5814180a33ed146fd0004157d1c0b
