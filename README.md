@@ -1,6 +1,6 @@
 # RightProperty365 GitOps
 
-This repository also deploys InvoiceHuru production (API, scheduler and admin); see [invoicehuru/README.md](invoicehuru/README.md).
+This repository also deploys InvoiceHuru production (API, scheduler and admin); see [invoicehuru/README.md](invoicehuru/README.md). It also deploys the Harare After Hours API; see [harareafterhours/README.md](harareafterhours/README.md).
 
 Argo CD source for RightProperty365 staging and production. The application repositories publish images to GHCR and update `environments/<environment>/kustomization.yaml` using `scripts/set-image.py`.
 

@@ -19,6 +19,7 @@ TARGETS = {
     'api': (Path('environments') / environment, 'rightproperty-api'),
     'invoicehuru-api': (Path('invoicehuru') / 'environments' / environment, 'invoicehuru-api'),
     'invoicehuru-admin': (Path('invoicehuru') / 'environments' / environment, 'invoicehuru-admin'),
+    'harareafterhours-api': (Path('harareafterhours') / 'environments' / environment, 'harareafterhours-api'),
 }
 
 if environment not in {'staging', 'production'} or component not in TARGETS:

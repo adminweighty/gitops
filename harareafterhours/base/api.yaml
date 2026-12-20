@@ -1,0 +1,64 @@
+# Harare After Hours campaign API (adminweighty/harareafterhours, backend/Dockerfile on the
+# production branch). Go binary on port 8080; /health is its health route. Storage comes from
+# DATABASE_URL in the Secret harareafterhours-api-env (PostgreSQL). Without it the API falls
+# back to SQLite in the pod's /data, which is lost when the pod is replaced.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: harareafterhours-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: harareafterhours-api
+  template:
+    metadata:
+      labels:
+        app: harareafterhours-api
+    spec:
+      # Optional: only needed while the GHCR package is private.
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: api
+          image: harareafterhours-api
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - secretRef:
+                name: harareafterhours-api-env
+          env:
+            - name: PORT
+              value: "8080"
+            # Requests arrive through host Nginx and Traefik; rate limits use X-Forwarded-For.
+            - name: NPC_TRUST_PROXY
+              value: "1"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: harareafterhours-api
+spec:
+  selector:
+    app: harareafterhours-api
+  ports:
+    - port: 80
+      targetPort: 8080

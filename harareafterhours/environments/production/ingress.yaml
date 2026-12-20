@@ -1,0 +1,18 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: harareafterhours
+spec:
+  ingressClassName: traefik
+  # HTTPS is terminated by host Nginx before proxying to Traefik.
+  rules:
+    - host: harareafterhours.weightypremiersolutions.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: harareafterhours-api
+                port:
+                  number: 80
