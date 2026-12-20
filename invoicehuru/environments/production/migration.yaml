@@ -1,0 +1,33 @@
+# Runs Laravel migrations from the same API image before Argo CD syncs the new release.
+# A failed migration stops the sync and leaves the running pods untouched; it does not roll
+# back database changes. Never add key:generate here.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: invoicehuru-migrate
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 900
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: migrate
+          image: invoicehuru-api
+          args: ["php", "artisan", "migrate", "--force"]
+          envFrom:
+            - secretRef:
+                name: invoicehuru-api-env
+          env:
+            - name: APP_ENV
+              value: production
+            - name: APP_URL
+              value: https://invoicehuru-api.weightypremiersolutions.com
+            - name: LOG_CHANNEL
+              value: stderr

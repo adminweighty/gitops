@@ -1,0 +1,57 @@
+# InvoiceHuru Laravel API (adminweighty/invoicehurulikhuluapi, Dockerfile on the production branch).
+# Apache serves Laravel on port 80; /up is Laravel's health route. The app is stateless:
+# sessions, cache and queue live in PostgreSQL (Neon), logs go to stderr.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: invoicehuru-api
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: invoicehuru-api
+  template:
+    metadata:
+      labels:
+        app: invoicehuru-api
+    spec:
+      # Optional: only needed while the GHCR package is private.
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: api
+          image: invoicehuru-api
+          ports:
+            - containerPort: 80
+          envFrom:
+            - secretRef:
+                name: invoicehuru-api-env
+          readinessProbe:
+            httpGet:
+              path: /up
+              port: 80
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /up
+              port: 80
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 768Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: invoicehuru-api
+spec:
+  selector:
+    app: invoicehuru-api
+  ports:
+    - port: 80
+      targetPort: 80

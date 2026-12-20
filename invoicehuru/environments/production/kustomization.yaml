@@ -1,0 +1,61 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: invoicehuru-production
+resources:
+  - ../../base
+  - ingress.yaml
+  - migration.yaml
+# Updated by the production workflows of the application repositories (scripts/set-image.py).
+# "pending" until the first production image has been published.
+images:
+  - name: invoicehuru-api
+    newName: ghcr.io/adminweighty/invoicehuru-api
+    newTag: pending
+  - name: invoicehuru-admin
+    newName: ghcr.io/adminweighty/invoicehuru-admin
+    newTag: pending
+patches:
+  # Settings that change with the hostname. Everything else (APP_KEY, Neon DB_*, mail relay,
+  # RevenueCat, Play Store tester…) comes from the Secret invoicehuru-api-env, created by hand
+  # from the Sevalla export; see invoicehuru/README.md. Values set here win over the Secret.
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: invoicehuru-(api|scheduler)
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          - name: APP_ENV
+            value: production
+          - name: APP_DEBUG
+            value: "false"
+          - name: APP_URL
+            value: https://invoicehuru-api.weightypremiersolutions.com
+          - name: PAYMENT_RECEIPT_BASE_URL
+            value: https://invoicehuru-api.weightypremiersolutions.com/invoice
+          - name: REVENUECAT_PRIVACY_URL
+            value: https://invoicehuru-api.weightypremiersolutions.com/privacy
+          - name: LOG_CHANNEL
+            value: stderr
+          # The Sevalla export holds these as "${APP_NAME}", which Kubernetes does not expand.
+          - name: MAIL_FROM_NAME
+            value: InvoiceHuru
+          - name: VITE_APP_NAME
+            value: InvoiceHuru
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: invoicehuru-admin
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env
+        value:
+          - name: API_BASE_URL
+            value: https://invoicehuru-api.weightypremiersolutions.com
+          - name: NEXT_PUBLIC_API_BASE_URL
+            value: https://invoicehuru-api.weightypremiersolutions.com
+          - name: NEXT_PUBLIC_DEMO_MODE
+            value: "false"
