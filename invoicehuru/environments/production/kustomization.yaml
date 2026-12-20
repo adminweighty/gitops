@@ -10,10 +10,10 @@ resources:
 images:
   - name: invoicehuru-api
     newName: ghcr.io/adminweighty/invoicehuru-api
-    newTag: pending
+    newTag: sha-384452b32a5e62692700567f22841508ab6ac265
   - name: invoicehuru-admin
     newName: ghcr.io/adminweighty/invoicehuru-admin
-    newTag: pending
+    newTag: sha-f76ccd15f50f0db29a0783684e6cba1e4c2032f6
 patches:
   # Settings that change with the hostname. Everything else (APP_KEY, Neon DB_*, mail relay,
   # RevenueCat, Play Store tester…) comes from the Secret invoicehuru-api-env, created by hand
