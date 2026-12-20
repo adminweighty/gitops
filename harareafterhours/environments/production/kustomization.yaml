@@ -9,4 +9,4 @@ resources:
 images:
   - name: harareafterhours-api
     newName: ghcr.io/adminweighty/harareafterhours-api
-    newTag: pending
+    newTag: sha-385db7b17cbbba85170274e8c8da9426fd866873
