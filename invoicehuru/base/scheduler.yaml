@@ -1,0 +1,35 @@
+# Laravel scheduler: SmartPay polling every 20 seconds, entitlement reconciliation and
+# payment receipts every five minutes. Must run as exactly ONE instance, so the
+# Deployment uses Recreate and never surges a second pod during a rollout.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: invoicehuru-scheduler
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: invoicehuru-scheduler
+  template:
+    metadata:
+      labels:
+        app: invoicehuru-scheduler
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: scheduler
+          image: invoicehuru-api
+          # The image entrypoint drops to www-data for every command except Apache.
+          args: ["php", "artisan", "schedule:work"]
+          envFrom:
+            - secretRef:
+                name: invoicehuru-api-env
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi

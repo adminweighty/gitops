@@ -1,0 +1,28 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: invoicehuru
+spec:
+  ingressClassName: traefik
+  # HTTPS is terminated by host Nginx before proxying to Traefik.
+  rules:
+    - host: invoicehuru-api.weightypremiersolutions.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: invoicehuru-api
+                port:
+                  number: 80
+    - host: invoicehuru-admin.weightypremiersolutions.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: invoicehuru-admin
+                port:
+                  number: 80

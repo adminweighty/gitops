@@ -1,0 +1,51 @@
+# InvoiceHuru admin (adminweighty/invoiceHuruAdmin, Next.js standalone server on port 3000).
+# The browser talks only to this app; its /api/admin-proxy route calls the API server-side
+# using API_BASE_URL.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: invoicehuru-admin
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: invoicehuru-admin
+  template:
+    metadata:
+      labels:
+        app: invoicehuru-admin
+    spec:
+      imagePullSecrets:
+        - name: ghcr-pull
+      containers:
+        - name: admin
+          image: invoicehuru-admin
+          ports:
+            - containerPort: 3000
+          readinessProbe:
+            tcpSocket:
+              port: 3000
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: invoicehuru-admin
+spec:
+  selector:
+    app: invoicehuru-admin
+  ports:
+    - port: 80
+      targetPort: 3000
