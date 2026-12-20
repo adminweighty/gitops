@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: harareafterhours-production
+resources:
+  - ../../base
+  - ingress.yaml
+# Updated by the production workflow of adminweighty/harareafterhours (scripts/set-image.py).
+# "pending" until the first production image has been published.
+images:
+  - name: harareafterhours-api
+    newName: ghcr.io/adminweighty/harareafterhours-api
+    newTag: pending
