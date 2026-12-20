@@ -35,8 +35,11 @@ patches:
             value: https://invoicehuru-api.weightypremiersolutions.com
           - name: PAYMENT_RECEIPT_BASE_URL
             value: https://invoicehuru-api.weightypremiersolutions.com/invoice
+          # Store paywall legal links: the public website pages.
           - name: REVENUECAT_PRIVACY_URL
-            value: https://invoicehuru-api.weightypremiersolutions.com/privacy
+            value: https://invoice-huru.weightypremiersolutions.com/privacy/
+          - name: REVENUECAT_TERMS_URL
+            value: https://invoice-huru.weightypremiersolutions.com/terms/
           - name: LOG_CHANNEL
             value: stderr
           # The Sevalla export holds these as "${APP_NAME}", which Kubernetes does not expand.
