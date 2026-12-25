@@ -11,10 +11,10 @@ resources:
 images:
   - name: rightproperty-frontend
     newName: ghcr.io/adminweighty/rightproperty365-frontend
-    newTag: sha-0ea6bfdd1998fbe2892324f07ee33f9e8575d27b
+    newTag: sha-faaa87eb0d75086712f678a2290f2409f5d97509
   - name: rightproperty-api
     newName: ghcr.io/adminweighty/rightproperty365backend
-    newTag: sha-d70d805922774489f57c14bff121bd73c475fb73
+    newTag: sha-776509d5fd1b8975765c0f479be50b3d8587dffc
 patches:
   - target:
       group: apps
