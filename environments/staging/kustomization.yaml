@@ -90,6 +90,14 @@ patches:
           # port or ingress rule exposes it; see monitoring/ (not applied).
           - name: METRICS_ADDR
             value: ":9090"
+          # Every upload is scanned by ClamAV (clamav.yaml) before it is stored or shown. The
+          # byte limit must equal clamd's StreamMaxLength (100 MB in the clamav/clamav image).
+          - name: MALWARE_SCANNER
+            value: clamav
+          - name: CLAMD_ADDRESS
+            value: clamav:3310
+          - name: MALWARE_SCAN_MAX_BYTES
+            value: "104857600"
           # Test site only: the sign-in code 1234 is also accepted. The API refuses to
           # start with this set outside development and staging.
           - name: AUTH_DEMO_CODE
