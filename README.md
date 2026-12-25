@@ -2,19 +2,35 @@
 
 This repository also deploys InvoiceHuru production (API, scheduler and admin); see [invoicehuru/README.md](invoicehuru/README.md). It also deploys the Harare After Hours API; see [harareafterhours/README.md](harareafterhours/README.md).
 
-Argo CD source for RightProperty365 staging and production. The application repositories publish images to GHCR and update `environments/<environment>/kustomization.yaml` using `scripts/set-image.py`.
+Argo CD source for RightProperty365. The Argo CD Application `rightproperty-staging` follows `environments/staging` on the `main` branch and syncs by itself. **Production is not deployed**: see "Production" below.
 
-- `dev` application branches map to staging; `production` application branches map to production.
-- The GitOps repository branch is `main`.
-- Staging is initialized to the published frontend and API dev images. Production image mappings remain placeholders until production builds are available; do not sync the production Application until those images and runtime settings have been reviewed.
-- The API requires a Kubernetes Secret named `api-database` in each namespace containing `DATABASE_URL`, and requires migrations before use. Do not put credentials in this repository.
-- The `aws-s3-credentials` Secret is provisioned separately in each namespace with `AWS_REGION`, `AWS_S3_BUCKET`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY`. Staging API and worker use these values for S3 storage in `eu-north-1`. Production receives the AWS environment variables but still requires an explicit storage configuration before use.
-- Traefik provides ingress. Host Nginx terminates TLS and forwards to the ingress controller.
-- The Kubernetes control plane must be able to pull the images. The currently published dev images were accessible anonymously at initialization.
-- Both application `dev` workflows reference `adminweighty/gitops`. Configure a `GITOPS_TOKEN` with write access in each application repository before automated updates can work.
-- Staging PostgreSQL runs only inside the staging namespace and persists data on this VM at `/var/lib/rightproperty/staging-postgres`. Its `postgres-credentials` Secret and the API `api-database` Secret must be provisioned separately; protect and back up the volume and secrets. This single-node hostPath is not highly available.
-- Staging Elasticsearch (listing search) runs only inside the staging namespace as a single node, with data on this VM at `/var/lib/rightproperty/staging-elasticsearch` (owned by uid 1000). It has no Ingress. Its Secret `elasticsearch-credentials` holds `ELASTIC_PASSWORD` (the `elastic` superuser) and `ELASTICSEARCH_API_KEY` (the scoped key the API uses) and must be provisioned separately. PostgreSQL stays the source of truth: rebuild the index with the backend `reindex` command after a mapping change or data loss. Not set up: snapshots, TLS inside the cluster, monitoring.
-- Staging MinIO is scaled to zero; its existing data remains at `/var/lib/rightproperty/staging-minio` and the API and worker use AWS S3 instead. Retain the MinIO data until a separate retention decision is made.
-- Staging also runs two backend workers (`environments/staging/worker.yaml`, same image and settings as the API) and applies database migrations automatically as an Argo CD PreSync Job (`/app/migrate up`). Workers lease outbox events through PostgreSQL; delivery remains at least once. A failed migration stops the sync and leaves the running API untouched. After a search mapping change, rebuild the index with `kubectl -n rightproperty-staging exec deploy/worker -- /app/reindex`.
+## How an image reaches staging
 
-Validate with `kubectl kustomize environments/staging` and `kubectl kustomize environments/production`. The GitOps manifests do not include database passwords. Staging and production define Argo CD PreSync migration jobs using the exact API image. The production job becomes active only when the production Argo CD Application is created and synced. Provide an `api-database` Secret and reachable database before the first production sync; when using a transaction pooler, also provide `DATABASE_DIRECT_URL` for migrations. A failed migration blocks the sync, but does not roll back database changes or create backups. Maintain and test database backups separately.
+- The application repositories (`adminweighty/rightproperty365backend`, `adminweighty/rightproperty365-frontend`) build on every push to their `dev` branch and publish `ghcr.io/adminweighty/<repository>:sha-<full commit>`.
+- Their workflows then try to put the new tag into `environments/staging/kustomization.yaml` with `scripts/set-image.py`. That step needs a `GITOPS_TOKEN` secret in each application repository. **It is not configured**, so the workflow run ends as failed after the image is published, and the tag is put into `environments/staging/kustomization.yaml` by hand (one commit on `main`).
+- Before a commit that brings a new database migration, take a backup on the server: `pg_dump -Fc` from the `postgres` Deployment into `/var/lib/rightproperty/backups/pre-<migration>-<time>.dump`. Nothing in this repository takes backups.
+- Migrations run by themselves as an Argo CD PreSync Job (`/app/migrate up`, same image as the API). A failed migration stops the sync and leaves the running API as it was; it does not roll anything back.
+- Validate a change with `kubectl kustomize environments/staging`.
+
+## Staging (`environments/staging`, namespace `rightproperty-staging`)
+
+- **API** (2 pods), **worker** (2 pods, `worker.yaml`) and the migration Job all run from the one backend image, which also carries `/app/worker`, `/app/migrate`, `/app/reindex` and `/app/adminctl`. The API and the worker share one environment patch in `kustomization.yaml`.
+- **Website** (2 pods). Its readiness and liveness probes call `GET /api/healthz`, which answers while the Next.js server runs and is not affected by the maintenance page. The probes and the resource requests and limits of the website and the API are patches in `environments/staging/kustomization.yaml`, not in `base`, because `base` is shared with production.
+- **The staging website shows a maintenance page until 4 January 2027 08:00 Harare time.** That is built into the website image by its publish workflow (`NEXT_PUBLIC_MAINTENANCE_UNTIL`), not set here. The staging API is open.
+- **PostgreSQL** (`postgres.yaml`): one pod, data on this VM at `/var/lib/rightproperty/staging-postgres`. Not highly available.
+- **Elasticsearch** (`elasticsearch.yaml`): one node for listing search, data at `/var/lib/rightproperty/staging-elasticsearch` (uid 1000), no Ingress. PostgreSQL stays the source of truth: rebuild the index with `kubectl -n rightproperty-staging exec deploy/worker -- /app/reindex`. Not set up: snapshots, TLS inside the cluster.
+- **ClamAV** (`clamav.yaml`): one pod, ClusterIP only. The API and the worker scan every upload (`MALWARE_SCANNER=clamav`, `CLAMD_ADDRESS=clamav:3310`). `MALWARE_SCAN_MAX_BYTES` must equal clamd's `StreamMaxLength`. The signatures are downloaded again on every start of the pod.
+- **Files** are in a private Amazon S3 bucket (`STORAGE_DRIVER=s3`, `S3_*`). The Secret `aws-s3-credentials` holds `AWS_REGION`, `AWS_S3_BUCKET`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`; the patch maps them to the `S3_*` names the API reads. **MinIO** (`minio.yaml`) is scaled to zero; its old data is kept at `/var/lib/rightproperty/staging-minio` until someone decides otherwise.
+- **Ingress**: Traefik. Host Nginx terminates TLS and forwards to it. `TRUSTED_PROXIES` on the API names the pod network and loopback so the API sees the real client address.
+- **Secrets are made by hand on the cluster and are never in this repository**: `api-database`, `postgres-credentials`, `aws-s3-credentials`, `elasticsearch-credentials`, `resend-credentials`, `admin-mfa`, `fcm-credentials`, `minio-credentials`, `seed-credentials`.
+- **Monitoring**: the API and the worker serve Prometheus metrics on `:9090` inside the pod. `monitoring/` holds alert rules and a scrape example. **They are not applied: this cluster has no Prometheus.**
+
+## Production (`environments/production`)
+
+- Nothing is deployed. The namespace `rightproperty-production` is empty and the Argo CD Application in `argocd/production.yaml` has not been created on the cluster.
+- **Do not create or sync it from `main`.** The production kustomization on `main` is the starter's placeholder: its image names are placeholders, it passes `AWS_*` variables the API does not read, and it has no worker, no MFA key and no backup step.
+- The reviewed-for definition is on the branch **`production-readiness`** of this repository, with its own notes on what must exist before the first sync. It is a proposal to review and merge, not something to apply as it is.
+
+## Other applications in this repository
+
+`invoicehuru/` and `harareafterhours/` are separate applications with their own Argo CD Applications and READMEs.
