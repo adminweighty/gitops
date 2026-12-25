@@ -1,3 +1,5 @@
+# NOT APPLIED. Create this Application on the cluster only after everything in
+# environments/production/README.md is in place and reviewed.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
@@ -12,8 +14,9 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: rightproperty-production
+  # Manual sync: production changes only when a person presses Sync in Argo CD
+  # (or runs `argocd app sync rightproperty-production`) after reviewing the
+  # diff. There is no `automated` block on purpose.
   syncPolicy:
-    automated:
-      selfHeal: true
     syncOptions:
       - CreateNamespace=true

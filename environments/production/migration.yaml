@@ -1,5 +1,8 @@
-# Runs the migrations embedded in the same backend image before Argo CD syncs.
-# The api-database Secret and reachable production database must exist first.
+# Runs the migrations embedded in the same backend image before Argo CD syncs,
+# after the backup Job (backup.yaml, sync wave -1) has finished. The
+# api-database Secret and a reachable production database must exist first.
+# A failed migration stops the sync; it does not roll anything back: restore
+# from the dump the backup Job just wrote.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -7,6 +10,7 @@ metadata:
   annotations:
     argocd.argoproj.io/hook: PreSync
     argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "0"
 spec:
   backoffLimit: 1
   activeDeadlineSeconds: 900

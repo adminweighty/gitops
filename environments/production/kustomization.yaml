@@ -1,9 +1,18 @@
+# RightProperty365 production. NOT DEPLOYED. This file is a proposal on the
+# branch production-readiness: read environments/production/README.md before
+# anything is merged or synced.
+#
+# What is deliberately left as it was: the two image mappings below are the
+# starter's placeholders. They are set by the application repositories'
+# `production` branch builds (scripts/set-image.py), or by hand.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: rightproperty-production
 resources:
   - ../../base
   - ingress.yaml
+  - worker.yaml
+  - backup.yaml
   - migration.yaml
 images:
   - name: rightproperty-frontend
@@ -13,6 +22,50 @@ images:
     newName: ghcr.io/example/replace-api
     newTag: pending
 patches:
+  # Two of each, so one pod can be replaced or lost without an outage.
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: (api|frontend)
+    patch: |-
+      - op: replace
+        path: /spec/replicas
+        value: 2
+  # The website's probes and size. GET /api/healthz exists from website commit faaa87e
+  # (25 Dec 2026): an older image has no such route and its pods would never become ready.
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: frontend
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/readinessProbe
+        value:
+          httpGet:
+            path: /api/healthz
+            port: 3000
+          initialDelaySeconds: 3
+          periodSeconds: 10
+      - op: add
+        path: /spec/template/spec/containers/0/livenessProbe
+        value:
+          httpGet:
+            path: /api/healthz
+            port: 3000
+          initialDelaySeconds: 15
+          periodSeconds: 20
+      - op: add
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 200m
+            memory: 256Mi
+          limits:
+            memory: 1Gi
+  # The API's size (the worker's is in worker.yaml). No CPU limit: a limit throttles
+  # request handling; the request is what the scheduler reserves.
   - target:
       group: apps
       version: v1
@@ -20,43 +73,97 @@ patches:
       name: api
     patch: |-
       - op: add
+        path: /spec/template/spec/containers/0/resources
+        value:
+          requests:
+            cpu: 200m
+            memory: 256Mi
+          limits:
+            memory: 1Gi
+  # One environment for the API and the worker: they must agree on every setting.
+  # No value here is a secret; every secret is a reference to a Secret made by hand on
+  # the cluster (README.md lists them).
+  - target:
+      group: apps
+      version: v1
+      kind: Deployment
+      name: (api|worker)
+    patch: |-
+      - op: add
         path: /spec/template/spec/containers/0/env
         value:
           - name: APP_ENV
             value: production
-          - name: WEB_BASE_URL
+          # Every link in an email is built from this.
+          - name: PUBLIC_WEB_URL
             value: https://rightproperty365.com
+          # Exact web origins that may call the API with cookies (also the CSRF allowlist).
           - name: CORS_ALLOWED_ORIGINS
             value: https://rightproperty365.com
-          - name: RESEND_API_KEY
-            valueFrom:
-              secretKeyRef:
-                name: resend-credentials
-                key: RESEND_API_KEY
-                optional: true
+          # Whose X-Forwarded-For the API believes, so rate limits, sign-in lockout and audit
+          # lines see the real client: the pod network (Traefik) and loopback. Same cluster and
+          # ingress as staging; change it if production gets its own ingress.
+          - name: TRUSTED_PROXIES
+            value: 192.168.0.0/16,127.0.0.1/32
+          # Prometheus metrics on their own listener inside the pod. No Service port or ingress
+          # rule exposes it. Nothing scrapes it until a Prometheus exists.
+          - name: METRICS_ADDR
+            value: ":9090"
           - name: DATABASE_URL
             valueFrom:
               secretKeyRef:
                 name: api-database
                 key: DATABASE_URL
-          # AWS credentials are provisioned separately; production storage is not yet configured.
-          - name: AWS_REGION
+          # Email through Resend. The sender's domain must be verified in Resend first.
+          - name: MAIL_DRIVER
+            value: resend
+          - name: RESEND_API_KEY
             valueFrom:
               secretKeyRef:
-                name: aws-s3-credentials
-                key: AWS_REGION
-          - name: AWS_S3_BUCKET
+                name: resend-credentials
+                key: RESEND_API_KEY
+          - name: EMAIL_FROM
+            value: "RightProperty365 <no-reply@rightproperty365.com>"
+          # Seals the authenticator-app secrets (MFA is required for administrators in
+          # production). Not optional: without it the API does not start. A NEW key made for
+          # production, never the staging one.
+          - name: MFA_ENCRYPTION_KEY
+            valueFrom:
+              secretKeyRef:
+                name: admin-mfa
+                key: MFA_ENCRYPTION_KEY
+          # Uploaded files: a private Amazon S3 bucket. The Secret keeps the AWS names; the API
+          # reads the S3_* names.
+          - name: STORAGE_DRIVER
+            value: s3
+          # The bucket's regional endpoint: it must be the region in the Secret's AWS_REGION.
+          # eu-north-1 is where the staging bucket is; change this if production's is elsewhere.
+          - name: S3_ENDPOINT
+            value: https://s3.eu-north-1.amazonaws.com
+          - name: S3_USE_PATH_STYLE
+            value: "true"
+          - name: S3_BUCKET
             valueFrom:
               secretKeyRef:
                 name: aws-s3-credentials
                 key: AWS_S3_BUCKET
-          - name: AWS_ACCESS_KEY_ID
+          - name: S3_REGION
+            valueFrom:
+              secretKeyRef:
+                name: aws-s3-credentials
+                key: AWS_REGION
+          - name: S3_ACCESS_KEY
             valueFrom:
               secretKeyRef:
                 name: aws-s3-credentials
                 key: AWS_ACCESS_KEY_ID
-          - name: AWS_SECRET_ACCESS_KEY
+          - name: S3_SECRET_KEY
             valueFrom:
               secretKeyRef:
                 name: aws-s3-credentials
                 key: AWS_SECRET_ACCESS_KEY
+          # Listing search runs on PostgreSQL. DECISION TO CONFIRM (README.md, "Search"):
+          # production has no Elasticsearch defined; the API's database search needs nothing
+          # else to run or back up.
+          - name: SEARCH_DRIVER
+            value: database

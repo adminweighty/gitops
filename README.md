@@ -29,7 +29,7 @@ Argo CD source for RightProperty365. The Argo CD Application `rightproperty-stag
 
 - Nothing is deployed. The namespace `rightproperty-production` is empty and the Argo CD Application in `argocd/production.yaml` has not been created on the cluster.
 - **Do not create or sync it from `main`.** The production kustomization on `main` is the starter's placeholder: its image names are placeholders, it passes `AWS_*` variables the API does not read, and it has no worker, no MFA key and no backup step.
-- The reviewed-for definition is on the branch **`production-readiness`** of this repository, with its own notes on what must exist before the first sync. It is a proposal to review and merge, not something to apply as it is.
+- The proposed definition is on the branch **`production-readiness`** of this repository (this branch, if you are reading it there): `environments/production/README.md` says what it defines and what must exist before the first sync. It is a proposal to review and merge, not something to apply as it is.
 
 ## Other applications in this repository
 

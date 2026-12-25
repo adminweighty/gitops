@@ -1,0 +1,61 @@
+# Takes a database backup before every sync, before the migration Job runs
+# (sync wave -1; migration.yaml is wave 0). If the backup fails, the sync
+# stops: nothing is migrated and the running API is left as it was.
+#
+# The dump (pg_dump custom format) is written on this VM to
+# /var/lib/rightproperty/backups/production. That directory must exist and be
+# writable by uid 999 (the postgres user of the image) before the first sync.
+# Dumps older than 30 days are removed. THIS IS ON THE SAME MACHINE AS THE
+# CLUSTER: copy the dumps off the machine as well, and run a restore drill
+# (neither is set up).
+#
+# The image must be at least the database server's major version (pg_dump
+# refuses to dump a newer server). 17 covers PostgreSQL 16 and 17.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: pre-migration-backup
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 1800
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: backup
+          image: postgres:17
+          command:
+            - sh
+            - -ec
+            - |
+              url="${DATABASE_DIRECT_URL:-$DATABASE_URL}"
+              out="/backups/pre-sync-$(date -u +%Y%m%d-%H%M%S).dump"
+              pg_dump --dbname="$url" --format=custom --file="$out.part"
+              mv "$out.part" "$out"
+              ls -l "$out"
+              find /backups -name 'pre-sync-*.dump' -mtime +30 -delete
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: api-database
+                  key: DATABASE_URL
+            - name: DATABASE_DIRECT_URL
+              valueFrom:
+                secretKeyRef:
+                  name: api-database
+                  key: DATABASE_DIRECT_URL
+                  optional: true
+          volumeMounts:
+            - name: backups
+              mountPath: /backups
+      volumes:
+        - name: backups
+          hostPath:
+            path: /var/lib/rightproperty/backups/production
+            type: Directory
