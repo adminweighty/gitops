@@ -14,7 +14,7 @@ images:
     newTag: sha-5b2838640896f36cf443704ddaff6af5d225010e
   - name: rightproperty-api
     newName: ghcr.io/adminweighty/rightproperty365backend
-    newTag: sha-f542a124c998a152afe2b006d6a324767530ed56
+    newTag: sha-182d0c22bfe6487e18c9593c9f4cafccbee44532
 patches:
   - target:
       group: apps
@@ -66,6 +66,11 @@ patches:
             value: https://staging.rightproperty365.com
           - name: CORS_ALLOWED_ORIGINS
             value: https://staging.rightproperty365.com
+          # Whose X-Forwarded-For the API believes (API 0.71.0), so rate limits and audit lines
+          # see the real client: the pod network (Traefik) and the loopback hop Traefik adds for
+          # host Nginx. Without it every visitor shares the ingress's address.
+          - name: TRUSTED_PROXIES
+            value: 192.168.0.0/16,127.0.0.1/32
           - name: RESEND_API_KEY
             valueFrom:
               secretKeyRef:
