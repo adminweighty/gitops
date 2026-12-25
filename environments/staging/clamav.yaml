@@ -1,0 +1,72 @@
+# ClamAV for staging: the API and the worker send every upload to clamd before
+# it is stored or shown (MALWARE_SCANNER=clamav, CLAMD_ADDRESS=clamav:3310 in
+# kustomization.yaml). The Service is ClusterIP: clamd is reachable from inside
+# the cluster only, never from the internet.
+#
+# The image's entrypoint runs freshclam first (it downloads the signature
+# database, a few hundred MB, on every start because the volume is an
+# emptyDir), then clamd, and keeps freshclam running to update the signatures.
+# clamd holds the signatures in memory: about 1.2 GB.
+#
+# If clamd is down, uploads are refused or wait (they are never accepted
+# unscanned): backend docs/handover/runbooks/malware-scanner-outage.md.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: clamav
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: clamav
+  template:
+    metadata:
+      labels:
+        app: clamav
+    spec:
+      containers:
+        - name: clamav
+          # 1.4 is the long-term-support line. Pinned by digest (looked up 25 Dec 2026).
+          image: clamav/clamav:1.4@sha256:e52e6f2993b54546561fc1f574e5ceba98c05f1b09fc74471f54297cabb3f89b
+          ports:
+            - containerPort: 3310
+          resources:
+            requests:
+              cpu: 100m
+              memory: 1536Mi
+            limits:
+              memory: 3Gi
+          volumeMounts:
+            - name: signatures
+              mountPath: /var/lib/clamav
+          # The first start downloads the signatures and loads them: allow 10 minutes.
+          startupProbe:
+            tcpSocket:
+              port: 3310
+            periodSeconds: 10
+            failureThreshold: 60
+          readinessProbe:
+            tcpSocket:
+              port: 3310
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: 3310
+            periodSeconds: 30
+            failureThreshold: 4
+      volumes:
+        - name: signatures
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: clamav
+spec:
+  selector:
+    app: clamav
+  ports:
+    - port: 3310
+      targetPort: 3310
